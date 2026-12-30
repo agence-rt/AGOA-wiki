@@ -3,7 +3,7 @@
   "productName": "AGOA WIKI",
   "version": "0.1.0",
   "description": "AGOA WIKI : pages partagées de l'agence (fonctionnement, organisation, ressources).",
-  "author": "SELARL Rémi Thollet Architecte",
+  "author": "AGOA",
   "license": "UNLICENSED",
   "private": true,
   "repository": {
@@ -12,7 +12,7 @@
   },
   "main": "main.js",
   "scripts": {
-    "bundle": "esbuild src/app.js --bundle --minify --format=iife --target=chrome130 --outfile=dist-src/app.js",
+    "bundle": "esbuild src/app.js --bundle --minify --format=iife --target=chrome130 --loader:.woff2=file --asset-names=[hash] --outfile=dist-src/app.js",
     "start": "npm run bundle && electron .",
     "test": "node --test test/*.test.js",
     "e2e": "npm run bundle && node test/e2e.js",
@@ -23,9 +23,6 @@
     "electron-updater": "6.8.11"
   },
   "devDependencies": {
-    "@fontsource/barlow": "6.0.1",
-    "@fontsource/barlow-condensed": "6.0.1",
-    "@fontsource/ibm-plex-mono": "6.0.1",
     "@tiptap/core": "3.35.3",
     "@tiptap/extension-image": "3.35.3",
     "@tiptap/extension-list": "3.35.3",
@@ -36,6 +33,61 @@
     "electron": "45.8.3",
     "electron-builder": "26.18.0",
     "esbuild": "0.28.2",
-    "playwright-core": "1.66.1"
+    "playwright-core": "1.66.1",
+    "@fontsource/barlow": "6.0.1",
+    "@fontsource/barlow-condensed": "6.0.1",
+    "@fontsource/ibm-plex-mono": "6.0.1"
+  },
+  "build": {
+    "appId": "fr.agoa.wiki",
+    "productName": "AGOA WIKI",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "lib/**",
+      "src/index.html",
+      "dist-src/**",
+      "build/icon.png",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png"
+    },
+    "electronLanguages": [
+      "fr",
+      "en-US"
+    ],
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "include": "build/installer.nsh",
+      "artifactName": "AGOA-WIKI-Setup-${version}.${ext}",
+      "shortcutName": "AGOA WIKI",
+      "deleteAppDataOnUninstall": false
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "agence-rt",
+        "repo": "agoa-wiki",
+        "releaseType": "release"
+      }
+    ]
+  },
+  "overrides": {
+    "electron-updater": {
+      "semver": "^7.8.6"
+    }
   }
 }
