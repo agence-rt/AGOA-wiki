@@ -9,13 +9,22 @@ jobs:
   release:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 24
           cache: npm
       - run: npm ci
       - run: npm test
-      - run: npm run release
+      - run: npm run dist
+      # gh envoie tout dans un brouillon, puis publie : jamais de version incomplète en ligne.
+      - name: Publier
+        shell: bash
+        run: |
+          version=$(node -p "require('./package.json').version")
+          test "v$version" = "$GITHUB_REF_NAME" || { echo "Le tag et package.json ne correspondent pas"; exit 1; }
+          setup="dist/AGOA-WIKI-Setup-$version.exe"
+          ls -la "$setup" "$setup.blockmap" dist/latest.yml
+          gh release create "$GITHUB_REF_NAME" "$setup" "$setup.blockmap" dist/latest.yml --verify-tag --title "AGOA WIKI $version" --notes ""
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

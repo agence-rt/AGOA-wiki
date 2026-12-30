@@ -1,7 +1,7 @@
 {
   "name": "agoa-wiki",
   "productName": "AGOA WIKI",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "AGOA WIKI : pages partagées de l'agence (fonctionnement, organisation, ressources).",
   "author": "AGOA",
   "license": "UNLICENSED",
@@ -16,8 +16,7 @@
     "start": "npm run bundle && electron .",
     "test": "node --test test/*.test.js",
     "e2e": "npm run bundle && node test/e2e.js",
-    "dist": "npm run bundle && electron-builder --win --publish never",
-    "release": "npm run bundle && electron-builder --win --publish always"
+    "dist": "npm run bundle && electron-builder --win --publish never"
   },
   "dependencies": {
     "electron-updater": "6.8.11"
