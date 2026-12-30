@@ -1,11 +1,8 @@
-import '@fontsource/barlow/latin-400.css';
-import '@fontsource/barlow/latin-500.css';
-import '@fontsource/barlow/latin-600.css';
-import '@fontsource/barlow-condensed/latin-600.css';
-import '@fontsource/barlow-condensed/latin-700.css';
+import '@fontsource-variable/inter/wght.css';
 import '@fontsource/ibm-plex-mono/latin-400.css';
 import './style.css';
-import { $, h, fold, dateTime } from './dom.js';
+import { $, h, fold, dateTime, icon, pic, drawIcons, openMenu } from './dom.js';
+import { EMOJIS } from './emojis.js';
 import { createEditor, preview, docText } from './editor.js';
 
 const api = window.agoa;
@@ -16,6 +13,7 @@ let conf = null;
 let pages = new Map();
 let presence = {};
 let cur = null; /* identifiant de la page ouverte */
+let look = { icon: '', cover: '' }; /* icône et couverture de la page ouverte */
 let rev = ''; /* version sur laquelle on travaille */
 let dirty = false;
 let saving = null;
@@ -46,7 +44,7 @@ const run = (fn) => (...a) => Promise.resolve().then(() => fn(...a)).catch(fail)
 
 /* ---------- fenêtres ---------- */
 let closeModal = () => {};
-function modal(title, build, { wide, locked } = {}) {
+function modal(title, build, { cls, locked } = {}) {
   closeModal(null);
   return new Promise((resolve) => {
     const back = document.activeElement;
@@ -63,7 +61,7 @@ function modal(title, build, { wide, locked } = {}) {
       resolve(v);
     };
     closeModal = done;
-    const box = h('div', { class: 'box' + (wide ? ' wide' : ''), role: 'dialog', 'aria-modal': 'true', 'aria-label': title }, h('h2', {}, title));
+    const box = h('div', { class: 'box' + (cls ? ' ' + cls : ''), role: 'dialog', 'aria-modal': 'true', 'aria-label': title }, h('h2', {}, title));
     overlay.onmousedown = (e) => {
       if (e.target === overlay && !locked) done(null);
     };
@@ -93,7 +91,7 @@ function pickPage() {
     const input = h('input', { type: 'text', placeholder: 'Titre de la page' });
     const list = h('div', { class: 'list' });
     const found = () => visible().filter((p) => fold(name(p)).includes(fold(input.value)));
-    const draw = () => list.replaceChildren(...found().map((p) => h('button', { type: 'button', class: 'item', onclick: () => done(p) }, name(p))));
+    const draw = () => list.replaceChildren(...found().map((p) => h('button', { type: 'button', class: 'item', onclick: () => done(p) }, pic(p), name(p))));
     input.addEventListener('input', draw);
     input.addEventListener('keydown', (e) => {
       if (e.key !== 'Enter') return;
@@ -138,19 +136,6 @@ function visible() {
   return out;
 }
 
-const arrow = () => {
-  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  s.setAttribute('viewBox', '0 0 24 24');
-  s.setAttribute('width', '14');
-  const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-  p.setAttribute('d', 'M9 5l7 7-7 7');
-  p.setAttribute('fill', 'none');
-  p.setAttribute('stroke', 'currentColor');
-  p.setAttribute('stroke-width', '2.5');
-  s.append(p);
-  return s;
-};
-
 let dragged = null;
 function zone(e, row) {
   const r = row.getBoundingClientRect();
@@ -171,10 +156,11 @@ function rowFor(p, kids, inTree) {
   const isOpen = !closed.has(p.id);
   const row = h('div', { class: 'row' + (p.id === cur ? ' on' : ''), draggable: inTree ? 'true' : false },
     inTree && sub.length
-      ? h('button', { type: 'button', class: 'tw', 'aria-expanded': String(isOpen), 'aria-label': 'Sous-pages de ' + name(p), onclick: () => toggle(p.id) }, arrow())
-      : h('span', { class: 'tw' }),
+      ? h('button', { type: 'button', class: 'lead', 'aria-expanded': String(isOpen), 'aria-label': 'Sous-pages de ' + name(p), onclick: () => toggle(p.id) }, pic(p), h('span', { class: 'chev' }, icon('chevron', 14)))
+      : h('span', { class: 'lead' }, pic(p)),
     h('button', { type: 'button', class: 'open', title: name(p), 'aria-current': p.id === cur ? 'page' : false, onclick: run(() => open(p.id)) }, name(p)),
-    inTree ? h('button', { type: 'button', class: 'add', title: 'Ajouter une sous-page', 'aria-label': 'Ajouter une sous-page à ' + name(p), onclick: run(() => create(p.id)) }, '+') : null
+    inTree ? h('button', { type: 'button', class: 'ico', title: 'Actions', 'aria-label': 'Actions sur ' + name(p), onclick: (e) => pageMenu(e.currentTarget, p.id) }, icon('dots', 16)) : null,
+    inTree ? h('button', { type: 'button', class: 'ico', title: 'Ajouter une sous-page', 'aria-label': 'Ajouter une sous-page à ' + name(p), onclick: run(() => create(p.id)) }, icon('plus', 16)) : null
   );
   if (!inTree) return row;
   const clear = () => row.classList.remove('before', 'after', 'into');
@@ -226,36 +212,62 @@ const textOf = (p) => {
 };
 
 function drawNav() {
-  const q = fold($('search').value.trim());
   const nav = $('nav');
   const top = nav.scrollTop;
-  if (q) {
-    const words = q.split(/\s+/);
-    const hits = visible()
-      .map((p) => ({ p, title: fold(name(p)), text: textOf(p) }))
-      .filter((x) => words.every((w) => x.title.includes(w) || fold(x.text).includes(w)))
-      .sort((a, b) => b.title.includes(q) - a.title.includes(q));
-    nav.replaceChildren(
-      ...(hits.length
-        ? hits.map(({ p, text }) => {
-            const at = Math.max(0, fold(text).indexOf(words[0]) - 30);
-            const cut = text.slice(at, at + 90);
-            return h('button', { type: 'button', class: 'hit' + (p.id === cur ? ' on' : ''), onclick: run(() => open(p.id)) }, name(p), h('small', {}, (at ? '…' : '') + cut));
-          })
-        : [h('p', { class: 'none' }, 'Aucune page ne contient « ' + $('search').value.trim() + ' ».')])
-    );
-    return;
-  }
   const kids = tree();
   const list = (id) => h('ul', {}, children(kids, id).map((p) => h('li', {}, rowFor(p, kids, true), !closed.has(p.id) && children(kids, p.id).length ? list(p.id) : null)));
   const shown = new Set(visible().map((p) => p.id));
   const favs = conf.favorites.filter((id) => shown.has(id)).map((id) => pages.get(id));
   nav.replaceChildren(
     ...(favs.length ? [h('h2', {}, 'Favoris'), h('ul', {}, favs.map((p) => h('li', {}, rowFor(p, kids, false))))] : []),
-    h('h2', {}, 'Pages'),
+    h('h2', {}, 'Pages', h('button', { type: 'button', class: 'ico', title: 'Nouvelle page', 'aria-label': 'Ajouter une page', onclick: run(() => create(null)) }, icon('plus', 16))),
     list(null)
   );
   nav.scrollTop = top;
+  $('subpages').replaceChildren(...(cur ? children(kids, cur) : []).map((p) => h('button', { type: 'button', onclick: run(() => open(p.id)) }, pic(p, 20), h('span', {}, name(p)))));
+}
+
+/* Recherche en fenêtre (Ctrl+K), dans les titres et le texte, sans tenir compte des accents. */
+async function search() {
+  const id = await modal('Rechercher', (box, done) => {
+    const input = h('input', { type: 'text', placeholder: 'Rechercher dans le wiki…', 'aria-label': 'Rechercher dans le wiki' });
+    const list = h('div', { class: 'hits', role: 'listbox' });
+    let at = 0;
+    const mark = () => [...list.querySelectorAll('.hit')].forEach((b, i) => {
+      b.setAttribute('aria-selected', String(i === at));
+      if (i === at) b.scrollIntoView({ block: 'nearest' });
+    });
+    const draw = () => {
+      const q = fold(input.value.trim());
+      const words = q.split(/\s+/).filter(Boolean);
+      const hits = visible()
+        .map((p) => ({ p, title: fold(name(p)), text: textOf(p) }))
+        .filter((x) => words.every((w) => x.title.includes(w) || fold(x.text).includes(w)))
+        .sort((x, y) => (q ? y.title.includes(q) - x.title.includes(q) : y.p.updatedAt - x.p.updatedAt));
+      at = 0;
+      list.replaceChildren(
+        ...(hits.length
+          ? hits.map(({ p, text }) => {
+              const i = words.length ? Math.max(0, fold(text).indexOf(words[0]) - 40) : 0;
+              return h('button', { type: 'button', class: 'hit', role: 'option', onclick: () => done(p.id) }, pic(p), h('span', {}, name(p), h('small', {}, (i ? '…' : '') + text.slice(i, i + 140))));
+            })
+          : [h('p', { class: 'none' }, 'Aucune page ne contient « ' + input.value.trim() + ' ».')])
+      );
+      mark();
+    };
+    input.addEventListener('input', draw);
+    input.addEventListener('keydown', (e) => {
+      const all = list.querySelectorAll('.hit');
+      if (!all.length || !['ArrowDown', 'ArrowUp', 'Enter'].includes(e.key)) return;
+      e.preventDefault();
+      if (e.key === 'Enter') return all[at].click();
+      at = (at + (e.key === 'ArrowDown' ? 1 : all.length - 1)) % all.length;
+      mark();
+    });
+    draw();
+    box.append(h('div', { class: 'q' }, icon('search', 20), input), list);
+  }, { cls: 'find' });
+  if (id) await open(id);
 }
 
 /* ---------- page ouverte ---------- */
@@ -263,20 +275,62 @@ function drawHead() {
   const p = pages.get(cur);
   $('page').hidden = !p;
   $('empty').hidden = !!p;
-  if (!p) return;
+  $('btnFav').hidden = $('btnMore').hidden = $('state').hidden = !p;
+  if (!p) return $('crumbs').replaceChildren();
   const trail = [];
   const seen = new Set([p.id]);
   for (let x = pages.get(p.parent); x && !seen.has(x.id); x = pages.get(x.parent)) {
     seen.add(x.id);
     trail.unshift(x);
   }
-  $('crumbs').replaceChildren(...trail.flatMap((x) => [h('button', { type: 'button', onclick: run(() => open(x.id)) }, name(x)), ' / ']), name(p));
+  $('crumbs').replaceChildren(...trail.concat(p).flatMap((x, i) => [i ? h('span', {}, '/') : null, h('button', { type: 'button', onclick: run(() => open(x.id)) }, (x.icon ? x.icon + ' ' : '') + name(x))]).filter(Boolean));
   const fav = conf.favorites.includes(p.id);
-  $('btnFav').textContent = (fav ? '★' : '☆') + ' Favori';
   $('btnFav').setAttribute('aria-pressed', String(fav));
-  $('updated').textContent = p.updatedAt ? 'Modifiée le ' + dateTime(p.updatedAt) + (p.updatedBy ? ' par ' + p.updatedBy : '') : '';
+  $('updated').textContent = p.updatedAt ? (p.updatedBy ? p.updatedBy + ', ' : '') + dateTime(p.updatedAt) : '';
   const others = presence[p.id];
+  $('state').classList.toggle('busy', !!others);
   $('state').textContent = others ? others.join(', ') + ' modifie cette page' : dirty || saving ? 'Enregistrement…' : 'Enregistré';
+}
+function drawLook() {
+  $('pageIcon').hidden = !look.icon;
+  $('pageIcon').textContent = look.icon;
+  $('btnAddIcon').hidden = !!look.icon;
+  $('btnAddCover').hidden = !!look.cover;
+  $('headacts').hidden = !!(look.icon && look.cover);
+  const color = look.cover.startsWith('couleur:') ? look.cover.slice(8) : '';
+  $('cover').hidden = !look.cover;
+  $('cover').className = 'cover ' + color;
+  $('coverImg').hidden = !look.cover || !!color;
+  if (look.cover && !color) $('coverImg').src = 'agoa-img://wiki/' + look.cover;
+  else $('coverImg').removeAttribute('src');
+}
+function setLook(patch) {
+  Object.assign(look, patch);
+  drawLook();
+  changed();
+}
+function pickIcon(at) {
+  const box = h('div', {});
+  const close = openMenu(at, [box], 'emoji');
+  const pick = (icon) => { close(); setLook({ icon }); };
+  box.append(
+    ...EMOJIS.flatMap(([title, list]) => [h('h3', {}, title), h('div', { class: 'grid' }, list.split(' ').map((x) => h('button', { type: 'button', 'aria-label': x, onclick: () => pick(x) }, x)))]),
+    look.icon ? h('button', { type: 'button', class: 'danger', onclick: () => pick('') }, 'Retirer l’icône') : ''
+  );
+}
+function pickCover(at) {
+  const box = h('div', {});
+  const close = openMenu(at, [box]);
+  box.append(
+    h('h3', {}, 'Couleur'),
+    h('div', { class: 'swatches' }, ['gris', 'rouge', 'orange', 'jaune', 'vert', 'bleu', 'violet'].map((c) => h('button', { type: 'button', style: 'background:var(--c-' + c + ')', title: c, 'aria-label': 'Couverture ' + c, onclick: () => { close(); setLook({ cover: 'couleur:' + c }); } }))),
+    h('button', { type: 'button', onclick: run(async () => {
+      close();
+      const id = cur;
+      const img = await api.chooseImage();
+      if (img && cur === id) setLook({ cover: img });
+    }) }, h('b', {}, icon('image')), 'Choisir une image…')
+  );
 }
 function growTitle() {
   $('title').style.height = 'auto';
@@ -285,6 +339,8 @@ function growTitle() {
 function show(p, keepScroll) {
   loadingDoc = true;
   rev = p.rev;
+  look = { icon: p.icon, cover: p.cover };
+  drawLook();
   $('title').value = p.title;
   $('owner').value = p.owner;
   $('reviewed').value = p.reviewedAt;
@@ -334,7 +390,7 @@ async function flush() {
     const id = cur;
     dirty = false;
     try {
-      const r = await api.save(id, { title: $('title').value, doc: editor.getJSON(), owner: $('owner').value, reviewedAt: $('reviewed').value }, rev);
+      const r = await api.save(id, { title: $('title').value, icon: look.icon, cover: look.cover, doc: editor.getJSON(), owner: $('owner').value, reviewedAt: $('reviewed').value }, rev);
       pages.set(r.page.id, r.page);
       if (r.conflict) {
         /* Un collègue a enregistré entre-temps : mon texte continue dans sa propre page. */
@@ -365,7 +421,6 @@ async function create(parent) {
   const p = await api.create({ title: '', parent: parent || null });
   pages.set(p.id, p);
   if (parent) closed.delete(parent);
-  $('search').value = '';
   await open(p.id);
   $('title').focus();
 }
@@ -390,14 +445,30 @@ async function reload() {
 }
 
 /* ---------- actions ---------- */
-async function trashPage() {
+function pageMenu(at, id) {
+  openMenu(at, [
+    { icon: 'plus', label: 'Ajouter une sous-page', run: run(() => create(id)) },
+    { icon: 'star', label: conf.favorites.includes(id) ? 'Retirer des favoris' : 'Ajouter aux favoris', run: run(() => favorite(id)) },
+    { icon: 'history', label: 'Historique', run: run(async () => { await open(id); if (cur === id) await showHistory(); }) },
+    '-',
+    { icon: 'trash', label: 'Mettre à la corbeille', danger: true, run: run(() => trashPage(id)) },
+  ]);
+}
+async function favorite(id) {
+  conf.favorites = conf.favorites.includes(id) ? conf.favorites.filter((x) => x !== id) : conf.favorites.concat(id);
+  drawHead();
+  drawNav();
+  await api.prefs({ favorites: conf.favorites });
+}
+
+async function trashPage(id) {
   if (!(await flush())) return;
-  const p = pages.get(cur);
+  const p = pages.get(id);
   if (!p) return;
   pages.set(p.id, await api.trash(p.id, true));
-  const next = visible()[0];
-  cur = null;
-  if (next) await open(next.id);
+  const still = visible();
+  if (!still.some((x) => x.id === cur)) cur = null;
+  if (!cur && still[0]) await open(still[0].id);
   else {
     drawHead();
     drawNav();
@@ -412,7 +483,7 @@ const showTrash = () =>
       h('p', {}, list.length ? 'Rien n’est effacé définitivement : une page restaurée reprend sa place, avec ses sous-pages.' : 'La corbeille est vide.'),
       list.length
         ? h('div', { class: 'list' }, list.map((p) =>
-            h('div', { class: 'item' }, h('span', {}, name(p)), h('button', { type: 'button', class: 'btn small', onclick: run(async () => {
+            h('div', { class: 'item' }, pic(p), h('span', {}, name(p)), h('button', { type: 'button', class: 'btn small', onclick: run(async () => {
               await api.trash(p.id, false);
               done(null);
               await reload();
@@ -451,13 +522,13 @@ async function showHistory() {
         restore.disabled = false;
         items.forEach((x) => x.classList.toggle('on', x === b));
         const body = h('div', {});
-        view.replaceChildren(h('h2', {}, name(full)), body);
+        view.replaceChildren(h('h2', {}, (full.icon ? full.icon + ' ' : '') + name(full)), body);
         preview(body, full.doc);
       }) }, h('span', {}, dateTime(v.updatedAt), h('br'), h('small', {}, v.updatedBy)));
       return b;
     });
     box.append(h('div', { class: 'versions' }, h('div', { class: 'list' }, items), view), h('div', { class: 'acts' }, h('button', { type: 'button', class: 'btn', onclick: () => done(null) }, 'Fermer'), restore));
-  }, { wide: true });
+  }, { cls: 'wide' });
 }
 
 /* Prénom et dossier : au premier lancement, puis dans « Réglages ». */
@@ -501,9 +572,11 @@ async function start() {
   conf = await api.settings();
   if (!conf.ready) await setup(true);
   $('app').hidden = false;
+  if (localStorage.getItem('folded')) $('app').classList.add('folded');
   editor = createEditor({
     element: $('editor'),
-    toolbar: $('tools'),
+    bubble: $('bubble'),
+    gutter: $('gutter'),
     tableTools: $('tableTools'),
     slash: $('slash'),
     onChange: changed,
@@ -531,16 +604,23 @@ async function start() {
     changed();
   };
   $('btnNew').onclick = $('btnFirst').onclick = run(() => create(null));
-  $('btnSub').onclick = run(() => create(cur));
-  $('btnDelete').onclick = run(trashPage);
-  $('btnHistory').onclick = run(showHistory);
+  $('btnMore').onclick = () => pageMenu($('btnMore'), cur);
+  $('btnSearch').onclick = run(search);
+  $('btnAddIcon').onclick = () => pickIcon($('btnAddIcon'));
+  $('pageIcon').onclick = () => pickIcon($('pageIcon'));
+  $('btnAddCover').onclick = () => pickCover($('btnAddCover'));
+  $('btnCover').onclick = () => pickCover($('btnCover'));
+  $('btnUncover').onclick = () => setLook({ cover: '' });
+  const foldSide = () => {
+    const on = $('app').classList.toggle('folded');
+    if (on) localStorage.setItem('folded', '1');
+    else localStorage.removeItem('folded');
+    growTitle();
+  };
+  $('btnFold').onclick = $('btnUnfold').onclick = foldSide;
+  window.addEventListener('resize', growTitle);
   $('btnTrash').onclick = run(showTrash);
-  $('btnFav').onclick = run(async () => {
-    conf.favorites = conf.favorites.includes(cur) ? conf.favorites.filter((x) => x !== cur) : conf.favorites.concat(cur);
-    drawHead();
-    drawNav();
-    await api.prefs({ favorites: conf.favorites });
-  });
+  $('btnFav').onclick = run(() => favorite(cur));
   $('btnImport').onclick = run(async () => {
     if (!(await flush())) return;
     const ids = await api.importMarkdown();
@@ -558,18 +638,15 @@ async function start() {
       if (visible()[0]) await open(visible()[0].id);
     }
   });
-  $('search').addEventListener('input', drawNav);
-  $('search').addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') { $('search').value = ''; drawNav(); }
-    if (e.key === 'Enter') { const b = $('nav').querySelector('.hit'); if (b) b.click(); }
-  });
   document.addEventListener('keydown', (e) => {
     if (!(e.ctrlKey || e.metaKey) || !$('modal').hidden) return;
-    if (e.key === 'k') { e.preventDefault(); $('search').focus(); $('search').select(); }
+    if (e.key === 'k') { e.preventDefault(); run(search)(); }
+    if (e.key === '\\') { e.preventDefault(); foldSide(); }
     if (e.key === 's') { e.preventDefault(); run(flush)(); }
   });
   api.onChanged(run(reload));
   setInterval(run(async () => { if (Object.keys(presence).length) await reload(); }), PRESENCE_EVERY);
 }
 api.onFlush(() => (editor ? flush() : true));
+drawIcons();
 start().catch(fail);

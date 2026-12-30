@@ -37,3 +37,7 @@ Bases de données à la Notion (vues filtrables, kanban), écriture simultanée,
 - Un fichier JSON par page, pour que deux personnes sur deux pages différentes ne se gênent jamais.
 - L'import se fait à la demande depuis un fichier local : le contenu du wiki n'entre pas dans le dépôt.
 - Supprimer une page la met à la corbeille ; rien n'est effacé définitivement par l'application.
+
+## Mise à jour 0.2.0
+
+À la demande de l’utilisateur, la présentation suit celle de Notion au lieu du style AGOA CG : icônes et couvertures de page, propriétés, poignées de blocs, barre de sélection, recherche en fenêtre.

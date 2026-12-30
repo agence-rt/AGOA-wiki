@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, ipcMain, dialog, shell, Menu, protocol, net } = require('electron');
+const { app, nativeTheme, BrowserWindow, ipcMain, dialog, shell, Menu, protocol, net } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
@@ -154,6 +154,12 @@ function openExternal(url) {
   if (typeof url === 'string' && /^(https?:\/\/|mailto:)/i.test(url)) shell.openExternal(url);
 }
 
+/* Boutons Windows posés sur la barre du haut, aux couleurs de la page. */
+const overlay = () => ({ height: 43, color: nativeTheme.shouldUseDarkColors ? '#191919' : '#FFFFFF', symbolColor: nativeTheme.shouldUseDarkColors ? '#9B9B9B' : '#73726E' });
+nativeTheme.on('updated', () => {
+  if (win && !win.isDestroyed()) win.setTitleBarOverlay(overlay());
+});
+
 function createWindow() {
   win = new BrowserWindow({
     width: 1320,
@@ -162,6 +168,9 @@ function createWindow() {
     minHeight: 520,
     show: false,
     title: 'AGOA WIKI',
+    titleBarStyle: 'hidden',
+    titleBarOverlay: overlay(),
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#191919' : '#FFFFFF',
     icon: path.join(__dirname, 'build', 'icon.png'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),

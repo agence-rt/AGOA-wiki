@@ -8,50 +8,60 @@
 <link rel="stylesheet" href="../dist-src/app.css">
 </head>
 <body>
+<div class="strip"></div>
 <div class="app" id="app" hidden>
   <aside class="side">
-    <div class="brand"><h1>Wiki</h1><button type="button" class="btn small" id="btnNew">+ Page</button></div>
-    <input id="search" type="search" placeholder="Rechercher (Ctrl+K)" aria-label="Rechercher dans le wiki">
+    <div class="brand"><span class="logo" aria-hidden="true">W</span><h1>Wiki de l’agence</h1><button type="button" class="ico" id="btnFold" title="Replier la barre latérale (Ctrl+\)" aria-label="Replier la barre latérale" data-icon="fold"></button><button type="button" class="ico" id="btnNew" title="Nouvelle page" aria-label="Nouvelle page" data-icon="edit"></button></div>
+    <button type="button" class="nav" id="btnSearch" title="Ctrl+K"><i data-icon="search"></i>Rechercher</button>
+    <button type="button" class="nav" id="btnSettings"><i data-icon="gear"></i>Réglages</button>
     <nav id="nav" aria-label="Pages"></nav>
     <div class="sidefoot">
-      <button type="button" class="lnk" id="btnTrash">Corbeille</button>
-      <button type="button" class="lnk" id="btnImport">Importer</button>
-      <button type="button" class="lnk" id="btnSettings">Réglages</button>
+      <button type="button" class="nav" id="btnImport"><i data-icon="import"></i>Importer</button>
+      <button type="button" class="nav" id="btnTrash"><i data-icon="trash"></i>Corbeille</button>
     </div>
   </aside>
   <main>
+    <header class="topbar">
+      <button type="button" class="ico" id="btnUnfold" title="Afficher la barre latérale (Ctrl+\)" aria-label="Afficher la barre latérale" data-icon="menu"></button>
+      <div id="crumbs" class="crumbs"></div>
+      <span id="state" class="state" role="status"></span>
+      <button type="button" class="ico" id="btnFav" title="Favori" aria-label="Favori" aria-pressed="false" data-icon="star"></button>
+      <button type="button" class="ico" id="btnMore" title="Actions" aria-label="Actions sur la page" aria-haspopup="menu" data-icon="dots"></button>
+    </header>
     <div id="banner" class="banner" role="alert" hidden></div>
     <div id="empty" class="empty" hidden>
       <h2>Aucune page ouverte</h2>
       <p>Choisissez une page à gauche, ou créez la première.</p>
-      <button type="button" class="btn primary" id="btnFirst">Créer une page</button>
+      <button type="button" class="btn primary" id="btnFirst">Nouvelle page</button>
     </div>
-    <article id="page" hidden>
-      <div class="pagebar">
-        <div id="crumbs" class="crumbs"></div>
-        <span id="state" class="state" role="status"></span>
-        <button type="button" class="btn small" id="btnFav" aria-pressed="false">☆ Favori</button>
-        <button type="button" class="btn small" id="btnSub">+ Sous-page</button>
-        <button type="button" class="btn small" id="btnHistory">Historique</button>
-        <button type="button" class="btn small" id="btnDelete">Corbeille</button>
-      </div>
-      <div class="tools" id="tools" role="toolbar" aria-label="Mise en forme"></div>
-      <div class="tools float" id="tableTools" role="toolbar" aria-label="Tableau" hidden></div>
-      <div class="sheet">
-        <textarea id="title" rows="1" maxlength="200" placeholder="Sans titre" aria-label="Titre de la page"></textarea>
-        <div class="meta">
-          <label>Responsable <input id="owner" type="text" maxlength="80" placeholder="À compléter"></label>
-          <label>Relue le <input id="reviewed" type="date"></label>
-          <button type="button" class="lnk" id="btnReviewed">Relue aujourd’hui</button>
-          <span id="updated"></span>
+    <article id="page" class="sheet" hidden>
+      <div id="cover" class="cover" hidden><img id="coverImg" alt="" hidden><div class="coveracts"><button type="button" id="btnCover">Changer la couverture</button><button type="button" id="btnUncover">Retirer</button></div></div>
+      <div class="inner">
+        <div class="head">
+          <button type="button" id="pageIcon" class="pageicon" aria-label="Changer l’icône" hidden></button>
+          <div class="headacts" id="headacts">
+            <button type="button" id="btnAddIcon"><i data-icon="smile"></i>Ajouter une icône</button>
+            <button type="button" id="btnAddCover"><i data-icon="image"></i>Ajouter une couverture</button>
+          </div>
+          <textarea id="title" rows="1" maxlength="200" placeholder="Sans titre" aria-label="Titre de la page"></textarea>
+        </div>
+        <div class="props">
+          <label for="owner"><i data-icon="user"></i>Responsable</label><div><input id="owner" type="text" maxlength="80" placeholder="Vide"></div>
+          <label for="reviewed"><i data-icon="calendar"></i>Relue le</label><div><input id="reviewed" type="date" required><button type="button" id="btnReviewed">Relue aujourd’hui</button></div>
+          <span><i data-icon="clock"></i>Dernière modification</span><div><span id="updated"></span></div>
         </div>
         <div id="editor"></div>
+        <div id="subpages" class="subpages"></div>
       </div>
     </article>
   </main>
 </div>
+<div class="gutter" id="gutter" hidden><button type="button" class="ico" id="gutterAdd" title="Ajouter un bloc dessous" aria-label="Ajouter un bloc dessous" data-icon="plus"></button><button type="button" class="ico grip" id="gutterGrip" draggable="true" title="Glisser pour déplacer, cliquer pour le menu" aria-label="Déplacer le bloc ou ouvrir son menu" data-icon="grip"></button></div>
+<div class="bubble" id="bubble" role="toolbar" aria-label="Mise en forme" hidden></div>
+<div class="bubble" id="tableTools" role="toolbar" aria-label="Tableau" hidden></div>
 <div class="overlay" id="modal" hidden></div>
-<div class="slash" id="slash" role="listbox" hidden></div>
+<div class="menu" id="slash" role="listbox" hidden></div>
+<div class="menu" id="menu" role="menu" hidden></div>
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 <script src="../dist-src/app.js"></script>
 </body>

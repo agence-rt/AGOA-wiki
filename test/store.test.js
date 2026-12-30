@@ -153,3 +153,15 @@ test('présence : visible par les autres, expire, s’efface', (t) => {
   store.clearPresence(d, 'poste1aa');
   assert.deepEqual(store.readPresence(d, 'poste2bb', 2000), {});
 });
+
+test('icône et couverture : enregistrées, historisées, valeurs douteuses refusées', (t) => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'agoa-wiki-'));
+  t.after(() => fs.rmSync(d, { recursive: true, force: true }));
+  const p = store.create(d, { title: 'A' }, 'M');
+  const a = store.saveContent(d, p.id, { title: 'A', doc: p.doc, icon: '🏠', cover: 'couleur:bleu' }, p.rev, 'M').page;
+  assert.deepEqual([a.icon, a.cover], ['🏠', 'couleur:bleu']);
+  const b = store.saveContent(d, p.id, { title: 'B', doc: p.doc }, a.rev, 'J').page;
+  assert.deepEqual([b.icon, b.cover], ['🏠', 'couleur:bleu']);
+  assert.equal(store.saveContent(d, p.id, { title: 'B', doc: p.doc, cover: '../secret.png' }, b.rev, 'J').page.cover, '');
+  assert.equal(store.restore(d, p.id, store.history(d, p.id)[0].version, 'J').icon, '🏠');
+});

@@ -5,7 +5,8 @@ import { TaskList, TaskItem } from '@tiptap/extension-list';
 import { TableKit } from '@tiptap/extension-table';
 import { Image } from '@tiptap/extension-image';
 import { Placeholder, Focus } from '@tiptap/extensions';
-import { h, fold } from './dom.js';
+import { h, fold, icon, openMenu } from './dom.js';
+import { attachGutter } from './gutter.js';
 
 const LINK_OK = /^(https?:\/\/|mailto:|agoa-wiki:[a-z0-9]{8,40}$)/i;
 const IMG = 'agoa-img://wiki/';
@@ -40,7 +41,7 @@ const extensions = () => [
   WikiImage,
   Callout,
   Focus.configure({ className: 'has-focus', mode: 'deepest' }),
-  Placeholder.configure({ placeholder: 'Écrivez, ou tapez « / » pour insérer un bloc' }),
+  Placeholder.configure({ placeholder: 'Écrivez, ou appuyez sur « / » pour les commandes' }),
 ];
 
 export const preview = (element, doc) => new Editor({ element, extensions: extensions(), content: doc, editable: false });
@@ -51,7 +52,7 @@ export function docText(node) {
   return ['doc', 'text'].includes(node.type) ? inner : inner + ' ';
 }
 
-export function createEditor({ element, toolbar, tableTools, slash, onChange, onOpenLink, pickPage, askUrl, addImage, chooseImage, onError }) {
+export function createEditor({ element, bubble, tableTools, slash, gutter, onChange, onOpenLink, pickPage, askUrl, addImage, chooseImage, onError }) {
   let menu = null; /* { from, to, items, index } */
   let dismissed = -1;
 
@@ -83,21 +84,28 @@ export function createEditor({ element, toolbar, tableTools, slash, onChange, on
   const image = guard(async () => insertImage(await chooseImage()));
 
   const BLOCKS = [
-    ['Texte', 'Paragraphe simple', 'paragraphe', (c) => c.setParagraph()],
-    ['Titre 1', 'Grande partie', 'titre h1', (c) => c.setHeading({ level: 1 })],
-    ['Titre 2', 'Sous-partie', 'titre h2', (c) => c.setHeading({ level: 2 })],
-    ['Titre 3', 'Petit titre', 'titre h3', (c) => c.setHeading({ level: 3 })],
-    ['Liste à puces', 'Points sans ordre', 'liste puce', (c) => c.toggleBulletList()],
-    ['Liste numérotée', 'Étapes à suivre', 'liste numero etape', (c) => c.toggleOrderedList()],
-    ['Cases à cocher', 'Liste de contrôle', 'case todo tache', (c) => c.toggleTaskList()],
-    ['Tableau', '3 colonnes, 3 lignes', 'tableau table', (c) => c.insertTable({ rows: 3, cols: 3, withHeaderRow: true })],
-    ['Encadré', 'Mettre un point en valeur', 'encadre note important', (c) => c.wrapIn('callout')],
-    ['Image', 'Depuis un fichier', 'image photo', null, image],
-    ['Lien vers une page', 'Page du wiki', 'lien page', null, linkPage],
-    ['Séparateur', 'Trait horizontal', 'separateur ligne trait', (c) => c.setHorizontalRule()],
-    ['Citation', 'Texte cité', 'citation', (c) => c.toggleBlockquote()],
-    ['Code', 'Texte à chasse fixe', 'code', (c) => c.toggleCodeBlock()],
-  ].map(([label, hint, keys, run, act]) => ({ label, hint, keys: fold(label + ' ' + keys), run, act }));
+    ['T', 'Texte', '', 'paragraphe', (c) => c.setParagraph()],
+    ['H1', 'Titre 1', '#', 'h1', (c) => c.setHeading({ level: 1 })],
+    ['H2', 'Titre 2', '##', 'h2', (c) => c.setHeading({ level: 2 })],
+    ['H3', 'Titre 3', '###', 'h3', (c) => c.setHeading({ level: 3 })],
+    ['•', 'Liste à puces', '-', 'liste puce', (c) => c.toggleBulletList()],
+    ['1.', 'Liste numérotée', '1.', 'liste numero etape', (c) => c.toggleOrderedList()],
+    ['☑', 'Liste de tâches', '[]', 'liste case cocher todo tache', (c) => c.toggleTaskList()],
+    ['❝', 'Citation', '>', 'citation', (c) => c.toggleBlockquote()],
+    ['💡', 'Encadré', '', 'encadre note important', (c) => c.wrapIn('callout')],
+    ['</>', 'Code', '```', 'code', (c) => c.toggleCodeBlock()],
+    ['▦', 'Tableau', '', 'tableau table', (c) => c.insertTable({ rows: 3, cols: 3, withHeaderRow: true })],
+    ['—', 'Séparateur', '---', 'separateur ligne trait', (c) => c.setHorizontalRule()],
+    ['▣', 'Image', '', 'image photo', null, image],
+    ['↗', 'Lien vers une page', '', 'lien page', null, linkPage],
+  ].map(([glyph, label, hint, keys, run, act]) => ({ glyph, label, hint, keys: fold(label + ' ' + keys), run, act }));
+  const TEXTS = BLOCKS.slice(0, 10);
+  const turnInto = () => TEXTS.map((b) => ({ glyph: b.glyph, label: b.label, run: () => b.run(editor.chain().focus().clearNodes()).run() }));
+  const currentBlock = () => {
+    const on = (n, a) => editor.isActive(n, a);
+    const i = on('codeBlock') ? 9 : on('heading') ? editor.getAttributes('heading').level : on('taskList') ? 6 : on('orderedList') ? 5 : on('bulletList') ? 4 : on('callout') ? 8 : on('blockquote') ? 7 : 0;
+    return TEXTS[i].label;
+  };
 
   function closeMenu() {
     menu = null;
@@ -115,16 +123,17 @@ export function createEditor({ element, toolbar, tableTools, slash, onChange, on
   }
   function drawMenu() {
     slash.replaceChildren(
+      h('h3', {}, menu.q ? 'Résultats' : 'Blocs'),
       ...menu.items.map((it, i) =>
-        h('button', { type: 'button', role: 'option', 'aria-selected': String(i === menu.index), onmousedown: (e) => { e.preventDefault(); choose(it); } }, it.label, h('small', {}, it.hint))
+        h('button', { type: 'button', role: 'option', 'aria-selected': String(i === menu.index), onmousedown: (e) => { e.preventDefault(); choose(it); } }, h('b', {}, it.glyph), it.label, h('kbd', {}, it.hint))
       )
     );
     slash.hidden = false;
     const at = editor.view.coordsAtPos(menu.from);
     const height = slash.offsetHeight;
-    slash.style.left = Math.min(at.left, innerWidth - 300) + 'px';
+    slash.style.left = Math.min(at.left, innerWidth - 280) + 'px';
     slash.style.top = (at.bottom + 6 + height > innerHeight ? Math.max(8, at.top - height - 6) : at.bottom + 6) + 'px';
-    slash.children[menu.index].scrollIntoView({ block: 'nearest' });
+    slash.querySelectorAll('button')[menu.index].scrollIntoView({ block: 'nearest' });
   }
   function updateMenu() {
     const { $from, empty } = editor.state.selection;
@@ -145,45 +154,54 @@ export function createEditor({ element, toolbar, tableTools, slash, onChange, on
     drawMenu();
   }
 
-  /* ---------- barre d'outils ---------- */
+  /* ---------- barre qui apparaît sur le texte sélectionné ---------- */
+  const typeName = h('span', {});
+  const typeButton = h('button', { type: 'button', title: 'Transformer en', 'aria-haspopup': 'menu', onmousedown: (ev) => ev.preventDefault(), onclick: () => openMenu(typeButton, ['Transformer en', ...turnInto()]) }, typeName, icon('down', 12));
+  const styled = (tag, style, text) => h(tag, { style }, text);
   const T = [
-    ['Gras', 'Ctrl+B', () => editor.isActive('bold'), (c) => c.toggleBold()],
-    ['Italique', 'Ctrl+I', () => editor.isActive('italic'), (c) => c.toggleItalic()],
-    ['Barré', '', () => editor.isActive('strike'), (c) => c.toggleStrike()],
+    [styled('b', '', 'B'), 'Gras (Ctrl+B)', 'bold', (c) => c.toggleBold()],
+    [styled('i', 'font-family:Georgia,serif', 'i'), 'Italique (Ctrl+I)', 'italic', (c) => c.toggleItalic()],
+    [styled('u', '', 'U'), 'Souligné (Ctrl+U)', 'underline', (c) => c.toggleUnderline()],
+    [styled('s', '', 'S'), 'Barré', 'strike', (c) => c.toggleStrike()],
+    ['</>', 'Code', 'code', (c) => c.toggleCode()],
     null,
-    ['Titre 1', '', () => editor.isActive('heading', { level: 1 }), (c) => c.toggleHeading({ level: 1 })],
-    ['Titre 2', '', () => editor.isActive('heading', { level: 2 }), (c) => c.toggleHeading({ level: 2 })],
-    ['Puces', '', () => editor.isActive('bulletList'), (c) => c.toggleBulletList()],
-    ['Numéros', '', () => editor.isActive('orderedList'), (c) => c.toggleOrderedList()],
-    ['Cases', '', () => editor.isActive('taskList'), (c) => c.toggleTaskList()],
-    ['Encadré', '', () => editor.isActive('callout'), (c) => (editor.isActive('callout') ? c.lift('callout') : c.wrapIn('callout'))],
-    null,
-    ['Lien page', '', null, null, linkPage],
-    ['Lien web', '', () => editor.isActive('link'), null, linkWeb],
-    ['Image', '', null, null, image],
+    [icon('link', 16), 'Lien web', 'link', null, linkWeb],
+    [icon('doc', 16), 'Lien vers une page', '', null, linkPage],
   ];
   const TABLE = [
-    ['+ Ligne', 'Ajouter une ligne dessous', null, (c) => c.addRowAfter()],
-    ['+ Colonne', 'Ajouter une colonne à droite', null, (c) => c.addColumnAfter()],
-    ['− Ligne', 'Supprimer la ligne', null, (c) => c.deleteRow()],
-    ['− Colonne', 'Supprimer la colonne', null, (c) => c.deleteColumn()],
-    ['Supprimer le tableau', '', null, (c) => c.deleteTable()],
+    ['+ Ligne', 'Ajouter une ligne dessous', '', (c) => c.addRowAfter()],
+    ['+ Colonne', 'Ajouter une colonne à droite', '', (c) => c.addColumnAfter()],
+    null,
+    ['− Ligne', 'Supprimer la ligne', '', (c) => c.deleteRow()],
+    ['− Colonne', 'Supprimer la colonne', '', (c) => c.deleteColumn()],
+    [icon('trash', 16), 'Supprimer le tableau', '', (c) => c.deleteTable()],
   ];
   const buttons = [];
   const draw = (list) =>
     list.map((t) => {
       if (!t) return h('span', { class: 'sep' });
-      const [label, hint, active, run, act] = t;
-      const b = h('button', { type: 'button', title: hint || label, onmousedown: (e) => e.preventDefault(), onclick: () => (run ? run(editor.chain().focus()).run() : act()) }, label);
-      if (active) buttons.push([b, active]);
+      const [face, title, mark, run, act] = t;
+      const b = h('button', { type: 'button', title, 'aria-label': title, onmousedown: (ev) => ev.preventDefault(), onclick: () => (run ? run(editor.chain().focus()).run() : act()) }, face);
+      if (mark) buttons.push([b, mark]);
       return b;
     });
-  toolbar.replaceChildren(...draw(T));
-  /* Barre flottante : l'afficher ne doit pas décaler la page sous le pointeur. */
+  bubble.replaceChildren(typeButton, h('span', { class: 'sep' }), ...draw(T));
   tableTools.replaceChildren(...draw(TABLE));
+  let selecting = false; /* la barre attend la fin de la sélection à la souris */
   function updateTools() {
-    buttons.forEach(([b, active]) => b.setAttribute('aria-pressed', String(!!active())));
+    const { selection } = editor.state;
     tableTools.hidden = !editor.isFocused || !editor.isActive('table');
+    const show = editor.isFocused && !selecting && !selection.empty && !selection.node && !editor.isActive('codeBlock');
+    bubble.hidden = !show;
+    if (!show) return;
+    typeName.textContent = currentBlock();
+    buttons.forEach(([b, mark]) => b.setAttribute('aria-pressed', String(editor.isActive(mark))));
+    const a = editor.view.coordsAtPos(selection.from);
+    const z = editor.view.coordsAtPos(selection.to);
+    const height = bubble.offsetHeight;
+    const above = a.top - height - 8;
+    bubble.style.left = Math.max(8, Math.min(a.left - 20, innerWidth - bubble.offsetWidth - 8)) + 'px';
+    bubble.style.top = (above > 48 ? above : Math.min(z.bottom + 8, innerHeight - height - 8)) + 'px';
   }
 
   function takeFiles(files) {
@@ -222,6 +240,15 @@ export function createEditor({ element, toolbar, tableTools, slash, onChange, on
       handlePaste: (_v, e) => !e.clipboardData.getData('text/html') && takeFiles(e.clipboardData.files),
       handleDrop: (_v, e, _s, moved) => !moved && takeFiles(e.dataTransfer && e.dataTransfer.files),
       handleDOMEvents: {
+        mousedown() {
+          selecting = true;
+          const end = () => {
+            selecting = false;
+            setTimeout(updateTools);
+          };
+          window.addEventListener('mouseup', end, { once: true });
+          return false;
+        },
         click(_v, e) {
           const a = e.target.closest && e.target.closest('a[href]');
           if (!a) return false;
@@ -236,13 +263,21 @@ export function createEditor({ element, toolbar, tableTools, slash, onChange, on
       updateTools();
       updateMenu();
     },
-    onFocus: updateTools,
+    onFocus: () => {
+      updateTools();
+      updateMenu();
+    },
     onBlur: () => {
       closeMenu();
       updateTools();
     },
   });
-  element.closest('.sheet').addEventListener('scroll', closeMenu);
+  const sheet = element.closest('.sheet');
+  sheet.addEventListener('scroll', () => {
+    closeMenu();
+    bubble.hidden = true;
+  });
+  attachGutter({ editor, sheet, gutter, turnInto });
   updateTools();
   return editor;
 }

@@ -39,9 +39,10 @@ test('import : ordre, titres et liens croisés', (t) => {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'agoa-wiki-'));
   t.after(() => fs.rmSync(d, { recursive: true, force: true }));
   fs.writeFileSync(path.join(d, '10.md'), '# Dernière\nfin');
-  fs.writeFileSync(path.join(d, '2.md'), '# Première\n[suite](page:Dernière)');
+  fs.writeFileSync(path.join(d, '2.md'), '# 🏗️ Première\n[suite](page:Dernière)');
   importFiles(d, [path.join(d, '10.md'), path.join(d, '2.md')], 'M');
   const pages = store.loadAll(d).pages.sort((a, b) => a.order - b.order);
   assert.deepEqual(pages.map((p) => p.title), ['Première', 'Dernière']);
+  assert.deepEqual(pages.map((p) => p.icon), ['🏗️', '']);
   assert.ok(JSON.stringify(pages[0].doc).includes('agoa-wiki:' + pages[1].id));
 });

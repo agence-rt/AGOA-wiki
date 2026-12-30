@@ -1,7 +1,7 @@
 {
   "name": "agoa-wiki",
   "productName": "AGOA WIKI",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "AGOA WIKI : pages partagées de l'agence (fonctionnement, organisation, ressources).",
   "author": "AGOA",
   "license": "UNLICENSED",
@@ -22,6 +22,8 @@
     "electron-updater": "6.8.11"
   },
   "devDependencies": {
+    "@fontsource-variable/inter": "6.0.1",
+    "@fontsource/ibm-plex-mono": "6.0.1",
     "@tiptap/core": "3.35.3",
     "@tiptap/extension-image": "3.35.3",
     "@tiptap/extension-list": "3.35.3",
@@ -32,10 +34,7 @@
     "electron": "45.8.3",
     "electron-builder": "26.18.0",
     "esbuild": "0.28.2",
-    "playwright-core": "1.66.1",
-    "@fontsource/barlow": "6.0.1",
-    "@fontsource/barlow-condensed": "6.0.1",
-    "@fontsource/ibm-plex-mono": "6.0.1"
+    "playwright-core": "1.66.1"
   },
   "build": {
     "appId": "fr.agoa.wiki",
